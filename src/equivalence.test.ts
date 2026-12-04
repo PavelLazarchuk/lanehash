@@ -101,4 +101,20 @@ describe('one-shot, streaming and reference agree', () => {
             ).toEqual(referenceHash(all));
         }
     });
+
+    it('when an odd-aligned string spans several scratch buffers', () => {
+        const text = randomText(5000);
+        for (const lead of [1, 3, 15, 17]) {
+            const prefix = randomBytes(lead);
+            const suffix = randomBytes(7);
+            const all = new Uint8Array(lead + text.length * 2 + suffix.length);
+            all.set(prefix, 0);
+            all.set(utf16le(text), lead);
+            all.set(suffix, lead + text.length * 2);
+            expect(
+                createHasher(9n).update(prefix).update(text).update(suffix).digestParts(),
+                `lead ${lead}`
+            ).toEqual(referenceHash(all, 9n));
+        }
+    });
 });

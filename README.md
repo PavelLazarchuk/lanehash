@@ -68,7 +68,10 @@ as its UTF-16LE bytes — `hash64('hé') === hash64(Buffer.from('hé', 'utf16le'
 
 **Seeds** are a non-negative safe integer or a bigint below 2^64; the default
 is 0. Different seeds give independent hash functions — for Bloom filters,
-cuckoo hashing or several tables over the same keys.
+cuckoo hashing or several tables over the same keys. A seed is only XORed into the
+initial state, so even a secret random seed does not turn lanehash into a keyed
+hash: it does not stop an attacker from finding collisions, and it is not a
+defence against hash flooding.
 
 ### Which output?
 
@@ -207,7 +210,9 @@ hash = (a << 32) | b
 
 Multiplying two state-dependent values makes the effect of any input
 difference depend on the seeded state, so differences cannot be steered to
-cancel; adding `a` and `b` back in means a zero product loses no input. In
+cancel by inputs chosen without looking at that state — the property the
+collision tests measure, not a guarantee against an attacker who works at it
+(see Seeds above); adding `a` and `b` back in means a zero product loses no input. In
 JavaScript, the high half of the product comes from four 16×16-bit `Math.imul`
 products, exact in 32 bits. Check vectors: `hashHex('') === 'bd63ad70f8e876d4'`,
 `hashHex('abc') === '1e9b4afce766c347'`, `hashHex('abc', 1) === '5abc20233d086d3b'`.

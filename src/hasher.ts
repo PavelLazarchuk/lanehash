@@ -2,6 +2,8 @@ import { finishBytes, initLanes, resultHi, stripeBytes, stripeString } from './c
 import { asBytes, readSeed, seedHi, seedLo, type HashInput, type Seed } from './input';
 import { toBigInt, toHex, toSafeInteger } from './output';
 
+const scratch = new Uint8Array(4096);
+
 export class Hasher {
     readonly #seedLo: number;
     readonly #seedHi: number;
@@ -50,6 +52,10 @@ export class Hasher {
     #updateString(text: string): void {
         const n = text.length;
         this.#byteLength += n * 2;
+        if ((this.#pendingLength & 1) === 1) {
+            this.#updateStringUnaligned(text, n);
+            return;
+        }
         let index = 0;
         while (this.#pendingLength > 0 && index < n) {
             const unit = text.charCodeAt(index++);
@@ -62,6 +68,25 @@ export class Hasher {
             this.#pending[this.#pendingLength++] = unit & 0xff;
             this.#pending[this.#pendingLength++] = unit >>> 8;
         }
+    }
+
+    #updateStringUnaligned(text: string, n: number): void {
+        let length = this.#pendingLength;
+        for (let k = 0; k < length; k += 1) scratch[k] = this.#pending[k]!;
+        let index = 0;
+        while (index < n) {
+            const end = Math.min(n, index + ((scratch.length - length) >>> 1));
+            for (; index < end; index += 1) {
+                const unit = text.charCodeAt(index);
+                scratch[length++] = unit & 0xff;
+                scratch[length++] = unit >>> 8;
+            }
+            const striped = stripeBytes(this.#lanes, scratch, 0, length);
+            scratch.copyWithin(0, striped, length);
+            length -= striped;
+        }
+        for (let k = 0; k < length; k += 1) this.#pending[k] = scratch[k]!;
+        this.#pendingLength = length;
     }
 
     #digest(): number {
